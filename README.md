@@ -1,0 +1,2 @@
+# powerdns-admin
+PowerDNS Admin 
