@@ -20,7 +20,10 @@ class ZoneRrsetsController < ApplicationController
     rrset_payload = build_rrset_payload(changetype: "REPLACE")
     pdns_mutator.patch_rrsets(@zone_id, [ rrset_payload ])
 
-    redirect_to zone_path(@zone_id), notice: "RRset #{rrset_payload['name']} [#{rrset_payload['type']}] saved."
+    notice_parts = [ "RRset #{rrset_payload['name']} [#{rrset_payload['type']}] saved." ]
+    handle_ptr_sync!(rrset_payload, notice_parts)
+
+    redirect_to zone_path(@zone_id), notice: notice_parts.join(" ")
   rescue Powerdns::Error => e
     @zone = safe_fetch_zone(@zone_id)
     @allowed_record_types = AppSetting.allowed_record_types
@@ -47,7 +50,10 @@ class ZoneRrsetsController < ApplicationController
     rrset_payload = build_rrset_payload(changetype: "REPLACE")
     pdns_mutator.patch_rrsets(@zone_id, [ rrset_payload ])
 
-    redirect_to zone_path(@zone_id), notice: "RRset #{rrset_payload['name']} [#{rrset_payload['type']}] updated."
+    notice_parts = [ "RRset #{rrset_payload['name']} [#{rrset_payload['type']}] updated." ]
+    handle_ptr_sync!(rrset_payload, notice_parts)
+
+    redirect_to zone_path(@zone_id), notice: notice_parts.join(" ")
   rescue Powerdns::Error => e
     @zone = safe_fetch_zone(@zone_id)
     @allowed_record_types = AppSetting.allowed_record_types
@@ -71,6 +77,29 @@ class ZoneRrsetsController < ApplicationController
   end
 
   private
+
+  def handle_ptr_sync!(rrset_payload, notice_parts)
+    sync_requested = params.key?(:sync_ptr) ? ActiveModel::Type::Boolean.new.cast(params[:sync_ptr]) : true
+    return unless sync_requested
+    return unless %w[A AAAA].include?(rrset_payload["type"])
+
+    forward_fqdn = Powerdns::RecordNormalizer.normalize_record_name(rrset_payload["name"], @zone_id)
+    result = Powerdns::PtrSync.new(mutator: pdns_mutator).sync(
+      forward_fqdn: forward_fqdn,
+      record_type: rrset_payload["type"],
+      ttl: rrset_payload["ttl"],
+      records: rrset_payload["records"]
+    )
+
+    if result.created.any?
+      created_list = result.created.map { |c| "#{c[:ptr_name]} in #{c[:reverse_zone]}" }.join(", ")
+      notice_parts << "PTR synced: #{created_list}."
+    end
+
+    if result.missing_zones.any?
+      session[:pending_ptr_creations] = result.missing_zones
+    end
+  end
 
   def safe_fetch_zone(zone_id)
     pdns_client.get_zone(zone_id)

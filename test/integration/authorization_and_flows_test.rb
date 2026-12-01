@@ -87,6 +87,8 @@ class AuthorizationAndFlowsTest < ActionDispatch::IntegrationTest
     assert_redirected_to zone_path("newzone.com.")
 
     # Allowed to patch RRset
+    stub_request(:get, "#{@base}/zones")
+      .to_return(status: 200, body: [ { id: "newzone.com.", name: "newzone.com.", kind: "Native" } ].to_json)
     stub_request(:get, "#{@base}/zones/newzone.com.")
       .to_return(status: 200, body: { id: "newzone.com.", name: "newzone.com.", kind: "Native", rrsets: [] }.to_json)
     stub_request(:patch, "#{@base}/zones/newzone.com.").to_return(status: 204, body: "")
@@ -100,6 +102,25 @@ class AuthorizationAndFlowsTest < ActionDispatch::IntegrationTest
       }
     end
     assert_redirected_to zone_path("newzone.com.")
+
+    # Missing reverse zone prompt should be shown on zone page
+    follow_redirect!
+    assert_includes response.body, "2.0.192.in-addr.arpa."
+    assert_includes response.body, "Create Reverse Zone &amp; Add PTR"
+
+    # Confirming creation creates reverse zone and adds PTR
+    stub_request(:post, "#{@base}/zones")
+      .with(body: hash_including("name" => "2.0.192.in-addr.arpa."))
+      .to_return(status: 201, body: { id: "2.0.192.in-addr.arpa.", name: "2.0.192.in-addr.arpa.", kind: "Native" }.to_json)
+    stub_request(:get, "#{@base}/zones/2.0.192.in-addr.arpa.")
+      .to_return(status: 200, body: { id: "2.0.192.in-addr.arpa.", name: "2.0.192.in-addr.arpa.", rrsets: [] }.to_json)
+    stub_request(:patch, "#{@base}/zones/2.0.192.in-addr.arpa.").to_return(status: 204, body: "")
+
+    assert_difference -> { AuditLog.count }, 2 do
+      post create_ptr_zone_zone_path("newzone.com."), params: { reverse_zone: "2.0.192.in-addr.arpa." }
+    end
+    assert_redirected_to zone_path("newzone.com.")
+    assert_includes flash[:notice], "Created reverse zone '2.0.192.in-addr.arpa.'"
   end
 
   test "admin can manage servers, test connection, update app settings, and manage users" do

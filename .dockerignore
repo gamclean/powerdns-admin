@@ -4,8 +4,11 @@
 /.git/
 /.gitignore
 
-# Ignore bundler config.
+# Ignore bundler config and local vendor bundle.
 /.bundle
+/vendor/bundle
+/deploy
+/compose.yaml
 
 # Ignore all environment files.
 /.env*

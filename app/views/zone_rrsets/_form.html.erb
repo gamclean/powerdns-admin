@@ -93,6 +93,17 @@
             class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm shadow-xs focus:border-indigo-500 focus:outline-none" %>
       </div>
 
+      <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+        <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+          <%= hidden_field_tag :sync_ptr, "false" %>
+          <%= check_box_tag :sync_ptr, "true", true, class: "h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" %>
+          <span>
+            <strong>Auto-create/update PTR record(s)</strong> for <code>A</code> / <code>AAAA</code> records
+            <span class="text-slate-500">(adds automatically if the reverse zone exists, or prompts to create it if missing)</span>
+          </span>
+        </label>
+      </div>
+
       <div class="flex items-center justify-end gap-3 pt-2">
         <%= link_to "Cancel", zone_path(zone_id), data: { turbo_frame: "_top" },
             class: "rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50" %>

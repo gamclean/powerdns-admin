@@ -41,6 +41,47 @@
   <% end %>
 </div>
 
+<!-- Pending Missing Reverse Zone Prompts -->
+<% if current_user.can_manage_dns? && @pending_ptr_creations.any? %>
+  <div class="mb-6 space-y-3">
+    <% @pending_ptr_creations.each do |pending| %>
+      <div class="rounded-xl border border-amber-300 bg-amber-50 p-4 shadow-xs">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div class="text-sm text-amber-950">
+            <div class="font-semibold">
+              Reverse zone <code class="font-mono bg-amber-100 px-1.5 py-0.5 rounded"><%= pending["reverse_zone"] %></code> does not exist
+            </div>
+            <p class="mt-1 text-xs text-amber-800">
+              Would you like to create this reverse zone and add the following PTR <%= "record".pluralize(Array(pending["ptrs"]).size) %>?
+            </p>
+            <ul class="mt-2 space-y-1 text-xs font-mono text-amber-900">
+              <% Array(pending["ptrs"]).each do |ptr| %>
+                <li>
+                  <strong><%= ptr["ptr_name"] %></strong>
+                  <span class="text-amber-700">PTR</span>
+                  → <%= ptr["target"] %>
+                  <span class="text-amber-600">(TTL <%= ptr["ttl"] %>, IP <%= ptr["ip"] %>)</span>
+                </li>
+              <% end %>
+            </ul>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-2">
+            <%= button_to "Create Reverse Zone & Add PTR",
+                create_ptr_zone_zone_path(@zone["id"], reverse_zone: pending["reverse_zone"]),
+                method: :post,
+                class: "rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-amber-500 cursor-pointer" %>
+            <%= button_to "Dismiss",
+                dismiss_ptr_prompt_zone_path(@zone["id"], reverse_zone: pending["reverse_zone"]),
+                method: :post,
+                class: "rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-medium text-amber-900 hover:bg-amber-100 cursor-pointer" %>
+          </div>
+        </div>
+      </div>
+    <% end %>
+  </div>
+<% end %>
+
 <!-- Tabs Container -->
 <div data-controller="tabs" data-tabs-active-value="<%= @active_tab %>">
   <div class="border-b border-slate-200 mb-6">

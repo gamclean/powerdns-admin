@@ -1,12 +1,15 @@
 # Idempotent database seeds for PowerDNS Admin
 
-admin = User.find_or_initialize_by(email_address: "admin@example.com")
+admin_email = ENV.fetch("ADMIN_EMAIL", "admin@example.com")
+admin_password = ENV.fetch("ADMIN_PASSWORD", "changeme123")
+
+admin = User.find_or_initialize_by(email_address: admin_email)
 admin.name = "Administrator"
 admin.role = :admin
 admin.active = true
 if admin.new_record?
-  admin.password = "changeme123"
-  admin.password_confirmation = "changeme123"
+  admin.password = admin_password
+  admin.password_confirmation = admin_password
 end
 admin.save!
 
@@ -42,4 +45,4 @@ AppSetting::DEFAULTS.each do |key, config|
   end
 end
 
-puts "Seeded PowerDNS Admin: admin@example.com / changeme123"
+puts "Seeded PowerDNS Admin: #{admin_email}"

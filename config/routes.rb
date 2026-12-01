@@ -13,6 +13,8 @@ Rails.application.routes.draw do
       post :rectify
       get :template_preview
       post :apply_template
+      post :create_ptr_zone
+      post :dismiss_ptr_prompt
     end
     resources :rrsets, only: %i[new create edit update destroy], controller: "zone_rrsets"
   end

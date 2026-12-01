@@ -1,0 +1,17 @@
+# Optional OpenShift Route (apply separately on OpenShift instead of ingress.yaml):
+#   oc apply -f deploy/k8s/openshift-route.yaml
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: powerdns-admin
+  labels:
+    app.kubernetes.io/name: powerdns-admin
+spec:
+  to:
+    kind: Service
+    name: powerdns-admin
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

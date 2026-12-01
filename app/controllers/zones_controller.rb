@@ -29,6 +29,7 @@ class ZonesController < ApplicationController
     @active_tab = params[:tab].presence || "records"
     @templates = RecordTemplate.ordered
     @allowed_record_types = AppSetting.allowed_record_types
+    @pending_ptr_creations = Array(session[:pending_ptr_creations])
 
     @rrsets = Array(@zone["rrsets"]).select do |rrset|
       matches_type = @type_filter.blank? || rrset["type"].to_s.upcase == @type_filter
@@ -152,9 +153,9 @@ class ZonesController < ApplicationController
     @diff = Powerdns::TemplateDiff.new(zone: @zone, template: @template)
     render partial: "zones/template_diff_preview", locals: { zone: @zone, template: @template, diff: @diff }
   rescue ActiveRecord::RecordNotFound
-    render html: "<p class='text-sm text-rose-600'>Template not found.</p>".html_safe
+    render html: helpers.tag.p("Template not found.", class: "text-sm text-rose-600")
   rescue Powerdns::Error => e
-    render html: "<p class='text-sm text-rose-600'>#{ERB::Util.html_escape(e.message)}</p>".html_safe
+    render html: helpers.tag.p(e.message, class: "text-sm text-rose-600")
   end
 
   def apply_template
@@ -165,5 +166,40 @@ class ZonesController < ApplicationController
     redirect_to zone_path(params[:id], tab: "template"), alert: "Please select a valid template."
   rescue Powerdns::Error => e
     redirect_to zone_path(params[:id], tab: "template"), alert: e.message
+  end
+
+  def create_ptr_zone
+    pending = Array(session[:pending_ptr_creations])
+    reverse_zone = params[:reverse_zone].to_s
+    entry = pending.find { |item| item["reverse_zone"] == reverse_zone }
+
+    if entry.nil?
+      redirect_to zone_path(params[:id]), alert: "No pending PTR creation found for '#{reverse_zone}'."
+      return
+    end
+
+    Powerdns::PtrSync.new(mutator: pdns_mutator).create_reverse_zone_and_ptrs(
+      reverse_zone: entry["reverse_zone"],
+      ptrs: entry["ptrs"]
+    )
+
+    remaining = pending.reject { |item| item["reverse_zone"] == reverse_zone }
+    session[:pending_ptr_creations] = remaining.presence
+
+    ptr_count = Array(entry["ptrs"]).size
+    redirect_to zone_path(params[:id]),
+      notice: "Created reverse zone '#{entry['reverse_zone']}' and added #{ptr_count} PTR #{'record'.pluralize(ptr_count)}."
+  rescue Powerdns::Error => e
+    redirect_to zone_path(params[:id]), alert: e.message
+  end
+
+  def dismiss_ptr_prompt
+    if params[:reverse_zone].present?
+      remaining = Array(session[:pending_ptr_creations]).reject { |item| item["reverse_zone"] == params[:reverse_zone] }
+      session[:pending_ptr_creations] = remaining.presence
+    else
+      session.delete(:pending_ptr_creations)
+    end
+    redirect_to zone_path(params[:id])
   end
 end

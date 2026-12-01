@@ -1,0 +1,25 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: powerdns-admin
+  labels:
+    app.kubernetes.io/name: powerdns-admin
+spec:
+  # Set to "nginx", "contour" (Tanzu), "traefik", etc. if your cluster does not have a default IngressClass
+  # ingressClassName: contour
+  rules:
+    - host: pdns-admin.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: powerdns-admin
+                port:
+                  name: http
+  # Uncomment for TLS:
+  # tls:
+  #   - hosts:
+  #       - pdns-admin.example.com
+  #     secretName: powerdns-admin-tls

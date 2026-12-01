@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: powerdns-admin
+  labels:
+    app.kubernetes.io/name: powerdns-admin
+spec:
+  # SQLite uses a ReadWriteOnce PVC; keep replicas at 1 and strategy Recreate
+  # so a rolling update never deadlocks waiting for the volume to detach.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: powerdns-admin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: powerdns-admin
+    spec:
+      # Compatible with Kubernetes restricted PodSecurity, VMware Tanzu, and OpenShift restricted-v2 SCC.
+      # Note: Do NOT hardcode runAsUser/fsGroup on OpenShift; OpenShift assigns an arbitrary UID + GID 0 automatically.
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: powerdns-admin
+          image: ghcr.io/your-org/powerdns-admin:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          envFrom:
+            - secretRef:
+                name: powerdns-admin-secrets
+          env:
+            - name: RAILS_ENV
+              value: "production"
+            - name: PORT
+              value: "3000"
+            - name: DB_PATH
+              value: "/rails/storage/production.sqlite3"
+            - name: SEED_ON_BOOT
+              value: "true"
+            # Set to "true" when exposed behind TLS-terminating Ingress / OpenShift Route / Tanzu Contour
+            - name: ASSUME_SSL
+              value: "true"
+            - name: FORCE_SSL
+              value: "true"
+          volumeMounts:
+            - name: sqlite-storage
+              mountPath: /rails/storage
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            httpGet:
+              path: /up
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /up
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: sqlite-storage
+          persistentVolumeClaim:
+            claimName: powerdns-admin-sqlite

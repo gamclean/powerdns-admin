@@ -1,8 +1,15 @@
-#!/bin/bash -e
+#!/bin/bash
+set -e
 
-# If running the rails server then create or migrate existing database
-if [ "${@: -2:1}" == "./bin/rails" ] && [ "${@: -1:1}" == "server" ]; then
+# Remove stale Puma PID if container was killed ungracefully
+rm -f /rails/tmp/pids/server.pid
+
+# If running the rails server, prepare/migrate SQLite DB and run idempotent seeds on first boot
+if [[ "$*" == *"rails server"* ]]; then
   ./bin/rails db:prepare
+  if [ "${SEED_ON_BOOT:-true}" = "true" ]; then
+    ./bin/rails db:seed
+  fi
 fi
 
 exec "${@}"

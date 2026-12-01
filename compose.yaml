@@ -1,0 +1,36 @@
+services:
+  powerdns-admin:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: powerdns-admin:latest
+    container_name: powerdns-admin
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      RAILS_ENV: production
+      # Generate with: openssl rand -hex 64
+      SECRET_KEY_BASE: "${SECRET_KEY_BASE:-change-me-to-a-64-byte-hex-secret-for-production}"
+      # Initial admin account seeded on first empty database
+      ADMIN_EMAIL: "${ADMIN_EMAIL:-admin@example.com}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-changeme123}"
+      # Optional initial PowerDNS server seed (only applied on first empty database)
+      PDNS_API_URL: "${PDNS_API_URL:-http://127.0.0.1:8081}"
+      PDNS_SERVER_ID: "${PDNS_SERVER_ID:-localhost}"
+      PDNS_API_KEY: "${PDNS_API_KEY:-changeme-pdns-api-key}"
+      # Set both to "true" if running behind an HTTPS reverse proxy
+      ASSUME_SSL: "${ASSUME_SSL:-false}"
+      FORCE_SSL: "${FORCE_SSL:-false}"
+      SEED_ON_BOOT: "${SEED_ON_BOOT:-true}"
+    volumes:
+      - powerdns_admin_storage:/rails/storage
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  powerdns_admin_storage:

@@ -13,6 +13,7 @@ module Settings
 
     def create
       @user = User.new(user_params)
+      assign_role!(@user)
       if @user.save
         record_app_audit!(
           action: "user.create",
@@ -36,12 +37,16 @@ module Settings
         attrs = attrs.except(:password, :password_confirmation)
       end
 
-      if @user == current_user && (attrs[:role].present? && attrs[:role] != "admin" || ActiveModel::Type::Boolean.new.cast(attrs[:active]) == false)
+      requested_role = params.dig(:user, :role).to_s
+      if @user == current_user && ((requested_role.present? && requested_role != "admin") || ActiveModel::Type::Boolean.new.cast(attrs[:active]) == false)
         redirect_to edit_settings_user_path(@user), alert: "You cannot demote or deactivate your own account."
         return
       end
 
-      if @user.update(attrs)
+      @user.assign_attributes(attrs)
+      assign_role!(@user)
+
+      if @user.save
         @user.sessions.destroy_all unless @user.active?
         record_app_audit!(
           action: "user.update",
@@ -81,7 +86,12 @@ module Settings
     end
 
     def user_params
-      params.require(:user).permit(:name, :email_address, :role, :active, :password, :password_confirmation)
+      params.require(:user).permit(:name, :email_address, :active, :password, :password_confirmation)
+    end
+
+    def assign_role!(user)
+      requested_role = params.dig(:user, :role).to_s
+      user.role = requested_role if User.roles.key?(requested_role)
     end
 
     def user_snapshot(user)
