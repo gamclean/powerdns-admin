@@ -103,7 +103,7 @@ module Powerdns
       return '""' if value.empty?
       return value if properly_quoted_txt?(value)
 
-      escaped = value.gsub('\\', '\\\\').gsub('"', '\\"')
+      escaped = value.gsub("\\", "\\\\").gsub('"', '\\"')
       if escaped.bytesize <= 255
         %("#{escaped}")
       else
