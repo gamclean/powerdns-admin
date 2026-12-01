@@ -26,7 +26,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: powerdns-admin
-          image: ghcr.io/your-org/powerdns-admin:latest
+          image: docker.io/gavinmclean/powerdns-admin:latest
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

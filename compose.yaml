@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: powerdns-admin:latest
+    image: docker.io/gavinmclean/powerdns-admin:latest
     container_name: powerdns-admin
     restart: unless-stopped
     ports:

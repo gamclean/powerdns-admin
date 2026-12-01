@@ -155,17 +155,12 @@ The included [Dockerfile](Dockerfile) is hardened for **Docker**, **rootless Pod
 - Writable directories (`/rails/storage`, `/rails/tmp`, `/rails/log`, `/rails/db`) use `GID 0` group-write permissions (`g=u`) so OpenShift's arbitrary UID assignment works out of the box.
 - On container boot, [bin/docker-entrypoint](bin/docker-entrypoint) automatically runs `bin/rails db:prepare` and idempotent `bin/rails db:seed` against the persistent SQLite database mounted at `/rails/storage`.
 
-### Docker / Podman (Clone, Build & Run)
+### Docker / Podman (Quick Run from Docker Hub)
+
+Pull and run the pre-built image directly from Docker Hub with a persistent volume for SQLite:
 
 ```bash
-# 1. Pull the source code
-git clone https://github.com/gamclean/powerdns-admin.git
-cd powerdns-admin
-
-# 2. Build the container image (works with `docker` or `podman`)
-docker build -t powerdns-admin:latest .
-
-# 3. Run with a persistent named volume for SQLite
+# Works with `docker` or `podman`
 docker run -d \
   --name powerdns-admin \
   -p 3000:3000 \
@@ -176,7 +171,15 @@ docker run -d \
   -e PDNS_SERVER_ID="localhost" \
   -e PDNS_API_KEY="your-pdns-api-key" \
   -v powerdns_admin_storage:/rails/storage \
-  powerdns-admin:latest
+  docker.io/gavinmclean/powerdns-admin:latest
+```
+
+To build the image yourself from source:
+
+```bash
+git clone https://github.com/gamclean/powerdns-admin.git
+cd powerdns-admin
+docker build -t docker.io/gavinmclean/powerdns-admin:latest .
 ```
 
 ### Docker Compose / Podman Compose
@@ -204,10 +207,9 @@ Production-ready manifests are provided in `deploy/k8s/`:
 - `deploy/k8s/ingress.yaml` — Standard Ingress (Kubernetes / Tanzu Contour)
 - `deploy/k8s/openshift-route.yaml` — Edge-TLS `Route` for Red Hat OpenShift
 
-1. Build and push the image to your container registry, then update `image:` in `deploy/k8s/deployment.yaml`.
-2. Update `deploy/k8s/secret.yaml` with a generated `SECRET_KEY_BASE` (`openssl rand -hex 64`).
-3. *(Optional)* Set `storageClassName` in `deploy/k8s/pvc.yaml` (e.g. `vsphere-csi` on Tanzu or `gp3-csi` on OpenShift) if your cluster does not have a default StorageClass.
-4. Apply the manifests:
+1. Update `deploy/k8s/secret.yaml` with a generated `SECRET_KEY_BASE` (`openssl rand -hex 64`) and your `ADMIN_PASSWORD` / `PDNS_API_KEY`.
+2. *(Optional)* Set `storageClassName` in `deploy/k8s/pvc.yaml` (e.g. `vsphere-csi` on Tanzu or `gp3-csi` on OpenShift) if your cluster does not have a default StorageClass.
+3. Apply the manifests (configured to pull `docker.io/gavinmclean/powerdns-admin:latest`):
 
 ```bash
 # Kubernetes / VMware Tanzu (TKG / TKGs)
@@ -284,7 +286,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: powerdns-admin
-          image: ghcr.io/gamclean/powerdns-admin:latest
+          image: docker.io/gavinmclean/powerdns-admin:latest
           ports:
             - name: http
               containerPort: 3000
