@@ -1,0 +1,65 @@
+<%= form_with model: template, url: template.persisted? ? template_path(template) : templates_path, class: "space-y-6", data: { controller: "nested-form" } do |f| %>
+  <% if template.errors.any? %>
+    <div class="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+      <ul class="list-disc pl-5 space-y-1">
+        <% template.errors.full_messages.each do |msg| %>
+          <li><%= msg %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+    <div>
+      <%= f.label :name, class: "block text-sm font-medium text-slate-700" %>
+      <%= f.text_field :name, required: true, placeholder: "Basic Web Hosting",
+          class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-indigo-500 focus:outline-none" %>
+    </div>
+    <div>
+      <%= f.label :description, class: "block text-sm font-medium text-slate-700" %>
+      <%= f.text_field :description, placeholder: "Standard web & mail records",
+          class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-indigo-500 focus:outline-none" %>
+    </div>
+  </div>
+
+  <div>
+    <div class="flex items-center justify-between mb-2">
+      <div>
+        <h3 class="text-sm font-semibold text-slate-900">Template Records</h3>
+        <p class="text-xs text-slate-500">Use <code>@</code> for apex and <code>{{zone}}</code> in content for the target domain name.</p>
+      </div>
+      <button type="button" data-action="nested-form#add"
+              class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer">
+        + Add Record Row
+      </button>
+    </div>
+
+    <div class="grid grid-cols-12 gap-2 px-2.5 mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+      <div class="col-span-2">Name</div>
+      <div class="col-span-2">Type</div>
+      <div class="col-span-1">TTL</div>
+      <div class="col-span-1">Priority</div>
+      <div class="col-span-4">Content</div>
+      <div class="col-span-1 text-center">Disabled</div>
+      <div class="col-span-1"></div>
+    </div>
+
+    <div data-nested-form-target="container" class="space-y-2">
+      <%= f.fields_for :record_template_items do |item_f| %>
+        <%= render "item_fields", f: item_f %>
+      <% end %>
+    </div>
+
+    <template data-nested-form-target="template">
+      <%= f.fields_for :record_template_items, RecordTemplateItem.new(ttl: AppSetting.default_ttl), child_index: "NEW_RECORD" do |item_f| %>
+        <%= render "item_fields", f: item_f %>
+      <% end %>
+    </template>
+  </div>
+
+  <div class="flex items-center justify-end gap-3 pt-2">
+    <%= link_to "Cancel", templates_path, class: "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50" %>
+    <%= f.submit template.persisted? ? "Save Template" : "Create Template",
+        class: "rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-500 cursor-pointer" %>
+  </div>
+<% end %>

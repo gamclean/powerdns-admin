@@ -1,0 +1,98 @@
+<% content_for :title, "Zones" %>
+
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+  <div>
+    <h1 class="text-2xl font-bold tracking-tight text-slate-900">Zones</h1>
+    <p class="text-sm text-slate-500">Authoritative zones on <strong><%= active_server.name %></strong></p>
+  </div>
+
+  <% if current_user.can_manage_dns? %>
+    <%= link_to "Create Zone", new_zone_path,
+        class: "inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-500" %>
+  <% end %>
+</div>
+
+<% if @connection_error %>
+  <div class="mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+    <strong>Unable to reach PowerDNS:</strong> <%= @connection_error %>
+  </div>
+<% end %>
+
+<!-- Search & Filter -->
+<div class="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+  <%= form_with url: zones_path, method: :get, class: "flex flex-wrap items-center gap-3" do |f| %>
+    <%= f.search_field :q, value: @query, placeholder: "Filter by domain name...",
+        class: "flex-1 min-w-[200px] rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-indigo-500 focus:outline-none" %>
+    <%= f.select :kind,
+        options_for_select([ [ "All Kinds", "" ], [ "Native", "Native" ], [ "Master", "Master" ], [ "Slave", "Slave" ] ], @kind),
+        {},
+        class: "rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-indigo-500 focus:outline-none" %>
+    <%= f.submit "Filter", class: "rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 cursor-pointer" %>
+    <% if @query.present? || @kind.present? %>
+      <%= link_to "Reset", zones_path, class: "text-sm text-slate-500 hover:text-slate-700" %>
+    <% end %>
+  <% end %>
+</div>
+
+<!-- Zones Table -->
+<div class="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+  <% if @zones.any? %>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-5 py-3">Zone Name</th>
+            <th class="px-5 py-3">Kind</th>
+            <th class="px-5 py-3">Serial</th>
+            <th class="px-5 py-3">DNSSEC</th>
+            <th class="px-5 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <% @zones.each do |zone| %>
+            <tr class="hover:bg-slate-50/70">
+              <td class="px-5 py-3.5 font-mono font-medium text-indigo-700">
+                <%= link_to zone["name"], zone_path(zone["id"]), class: "hover:underline" %>
+              </td>
+              <td class="px-5 py-3.5">
+                <span class="inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium <%= zone_kind_badge_class(zone['kind']) %>">
+                  <%= zone["kind"] %>
+                </span>
+              </td>
+              <td class="px-5 py-3.5 font-mono text-xs text-slate-600"><%= zone["serial"] %></td>
+              <td class="px-5 py-3.5">
+                <% if zone["dnssec"] %>
+                  <span class="inline-flex rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-xs font-medium">Signed</span>
+                <% else %>
+                  <span class="text-xs text-slate-400">Off</span>
+                <% end %>
+              </td>
+              <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-2">
+                  <%= link_to "Manage", zone_path(zone["id"]),
+                      class: "rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50" %>
+                  <% if current_user.can_manage_dns? %>
+                    <%= button_to "Notify", notify_zone_path(zone["id"]), method: :post,
+                        class: "rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-600 hover:bg-slate-100 cursor-pointer" %>
+                    <% if zone["kind"].to_s.casecmp("Slave").zero? %>
+                      <%= button_to "AXFR", axfr_retrieve_zone_path(zone["id"]), method: :post,
+                          class: "rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-600 hover:bg-slate-100 cursor-pointer" %>
+                    <% end %>
+                  <% end %>
+                </div>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% else %>
+    <div class="px-5 py-12 text-center text-sm text-slate-500">
+      <% if @query.present? || @kind.present? %>
+        No zones match your current filter.
+      <% else %>
+        No zones found on this PowerDNS server.
+      <% end %>
+    </div>
+  <% end %>
+</div>

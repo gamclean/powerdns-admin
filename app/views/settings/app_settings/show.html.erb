@@ -1,0 +1,42 @@
+<% content_for :title, "Application Settings" %>
+
+<div class="max-w-2xl">
+  <div class="mb-6">
+    <h1 class="text-2xl font-bold tracking-tight text-slate-900">Application Settings</h1>
+    <p class="text-sm text-slate-500">Global defaults for record creation and audit retention</p>
+  </div>
+
+  <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+    <%= form_with url: settings_app_path, method: :patch, class: "space-y-6" do |f| %>
+      <div>
+        <%= f.label :default_ttl, "Default Record TTL (seconds)", class: "block text-sm font-medium text-slate-700" %>
+        <%= f.number_field :default_ttl, value: @default_ttl, min: 1, required: true,
+            class: "mt-1 block w-48 rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none" %>
+      </div>
+
+      <div>
+        <%= f.label :audit_log_retention_days, "Audit Log Retention (days)", class: "block text-sm font-medium text-slate-700" %>
+        <%= f.number_field :audit_log_retention_days, value: @audit_log_retention_days, min: 1, required: true,
+            class: "mt-1 block w-48 rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none" %>
+      </div>
+
+      <div>
+        <span class="block text-sm font-medium text-slate-700 mb-2">Allowed Record Types in UI</span>
+        <div class="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+          <% RecordTemplateItem::SUPPORTED_TYPES.each do |type| %>
+            <label class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono cursor-pointer hover:bg-slate-100">
+              <%= check_box_tag "allowed_record_types[]", type, @allowed_record_types.include?(type),
+                  class: "h-4 w-4 rounded border-slate-300 text-indigo-600" %>
+              <span><%= type %></span>
+            </label>
+          <% end %>
+        </div>
+      </div>
+
+      <div class="pt-2">
+        <%= f.submit "Save Settings",
+            class: "rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-500 cursor-pointer" %>
+      </div>
+    <% end %>
+  </div>
+</div>

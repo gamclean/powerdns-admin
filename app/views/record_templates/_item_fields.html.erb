@@ -1,0 +1,35 @@
+<div data-nested-form-row class="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+  <%= f.hidden_field :id %>
+  <%= f.hidden_field :_destroy %>
+
+  <div class="col-span-2">
+    <%= f.text_field :name, placeholder: "@ or www", required: true,
+        class: "w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono" %>
+  </div>
+  <div class="col-span-2">
+    <%= f.select :record_type, RecordTemplateItem::SUPPORTED_TYPES, {},
+        class: "w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-mono" %>
+  </div>
+  <div class="col-span-1">
+    <%= f.number_field :ttl, min: 1, placeholder: "3600", required: true,
+        class: "w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-mono" %>
+  </div>
+  <div class="col-span-1">
+    <%= f.number_field :priority, min: 0, max: 65535, placeholder: "Prio",
+        class: "w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-mono" %>
+  </div>
+  <div class="col-span-4">
+    <%= f.text_field :content, placeholder: "192.0.2.10 or mail.{{zone}}.", required: true,
+        class: "w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono" %>
+  </div>
+  <div class="col-span-1 flex items-center justify-center">
+    <label class="inline-flex items-center gap-1 text-[11px] text-slate-600">
+      <%= f.check_box :disabled, class: "h-3.5 w-3.5 rounded border-slate-300 text-indigo-600" %>
+      Off
+    </label>
+  </div>
+  <div class="col-span-1 text-right">
+    <button type="button" data-action="nested-form#remove"
+            class="rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-xs text-rose-700 hover:bg-rose-100 cursor-pointer">×</button>
+  </div>
+</div>

@@ -1,0 +1,169 @@
+class ZonesController < ApplicationController
+  before_action :require_active_server!
+  before_action :require_operator!, except: %i[index show]
+
+  ZONE_KINDS = %w[Native Master Slave].freeze
+
+  def index
+    @query = params[:q].to_s.strip
+    @kind = params[:kind].to_s.strip
+    @zones = []
+    @connection_error = nil
+
+    begin
+      all_zones = Array(pdns_client.list_zones)
+      @zones = all_zones.select do |z|
+        matches_q = @query.blank? || z["name"].to_s.downcase.include?(@query.downcase)
+        matches_kind = @kind.blank? || z["kind"].to_s.casecmp(@kind).zero?
+        matches_q && matches_kind
+      end.sort_by { |z| z["name"].to_s.downcase }
+    rescue Powerdns::Error => e
+      @connection_error = e.message
+    end
+  end
+
+  def show
+    @zone = pdns_client.get_zone(params[:id])
+    @type_filter = params[:type].to_s.upcase
+    @search_filter = params[:q].to_s.strip
+    @active_tab = params[:tab].presence || "records"
+    @templates = RecordTemplate.ordered
+    @allowed_record_types = AppSetting.allowed_record_types
+
+    @rrsets = Array(@zone["rrsets"]).select do |rrset|
+      matches_type = @type_filter.blank? || rrset["type"].to_s.upcase == @type_filter
+      matches_q = @search_filter.blank? ||
+                  rrset["name"].to_s.downcase.include?(@search_filter.downcase) ||
+                  Array(rrset["records"]).any? { |r| r["content"].to_s.downcase.include?(@search_filter.downcase) }
+      matches_type && matches_q
+    end.sort_by { |r| [ r["name"] == @zone["name"] ? 0 : 1, r["name"].to_s, r["type"].to_s ] }
+  rescue Powerdns::NotFoundError
+    redirect_to zones_path, alert: "Zone '#{params[:id]}' was not found."
+  rescue Powerdns::Error => e
+    redirect_to zones_path, alert: e.message
+  end
+
+  def new
+    @templates = RecordTemplate.ordered
+    @zone_form = {
+      name: "",
+      kind: "Native",
+      nameservers: active_server.default_nameservers_text,
+      masters: "",
+      soa_edit_api: active_server.default_soa_edit_api,
+      record_template_id: nil
+    }
+  end
+
+  def create
+    @templates = RecordTemplate.ordered
+    name = Powerdns::RecordNormalizer.normalize_zone_name(params[:name])
+    kind = params[:kind].presence || "Native"
+    nameservers = params[:nameservers].to_s.split(/[\r\n,]+/).map(&:strip).reject(&:blank?)
+    masters = params[:masters].to_s.split(/[\r\n,]+/).map(&:strip).reject(&:blank?)
+    soa_edit_api = params[:soa_edit_api].presence || active_server.default_soa_edit_api
+
+    payload = {
+      "name" => name,
+      "kind" => kind,
+      "soa_edit_api" => soa_edit_api
+    }
+    if kind.casecmp("Slave").zero?
+      payload["masters"] = masters
+      payload["nameservers"] = []
+    else
+      payload["nameservers"] = nameservers
+    end
+
+    template = params[:record_template_id].present? ? RecordTemplate.find_by(id: params[:record_template_id]) : nil
+
+    created = pdns_mutator.create_zone(payload, template: template)
+    zone_id = created.is_a?(Hash) ? (created["id"] || name) : name
+    redirect_to zone_path(zone_id), notice: "Zone '#{name}' created successfully."
+  rescue Powerdns::Error => e
+    flash.now[:alert] = e.message
+    @zone_form = {
+      name: params[:name],
+      kind: kind,
+      nameservers: params[:nameservers],
+      masters: params[:masters],
+      soa_edit_api: soa_edit_api,
+      record_template_id: params[:record_template_id]
+    }
+    render :new, status: :unprocessable_entity
+  end
+
+  def update
+    kind = params[:kind].presence || "Native"
+    masters = params[:masters].to_s.split(/[\r\n,]+/).map(&:strip).reject(&:blank?)
+    payload = {
+      "kind" => kind,
+      "soa_edit_api" => params[:soa_edit_api].presence || "DEFAULT",
+      "dnssec" => ActiveModel::Type::Boolean.new.cast(params[:dnssec]) || false,
+      "account" => params[:account].to_s
+    }
+    payload["masters"] = masters if kind.casecmp("Slave").zero? || masters.any?
+
+    pdns_mutator.update_zone_settings(params[:id], payload)
+    redirect_to zone_path(params[:id], tab: "settings"), notice: "Zone settings updated."
+  rescue Powerdns::Error => e
+    redirect_to zone_path(params[:id], tab: "settings"), alert: e.message
+  end
+
+  def destroy
+    expected = Powerdns::RecordNormalizer.normalize_zone_name(params[:id])
+    confirmed = Powerdns::RecordNormalizer.normalize_zone_name(params[:confirm_domain])
+
+    if confirmed != expected
+      redirect_back fallback_location: zones_path, alert: "Domain confirmation did not match '#{expected}'."
+      return
+    end
+
+    pdns_mutator.delete_zone(params[:id])
+    redirect_to zones_path, notice: "Zone '#{expected}' deleted."
+  rescue Powerdns::Error => e
+    redirect_to zones_path, alert: e.message
+  end
+
+  def notify
+    result = pdns_mutator.notify_zone(params[:id])
+    redirect_back fallback_location: zone_path(params[:id]), notice: "NOTIFY sent: #{result.is_a?(Hash) ? result['result'] : 'OK'}"
+  rescue Powerdns::Error => e
+    redirect_back fallback_location: zone_path(params[:id]), alert: e.message
+  end
+
+  def axfr_retrieve
+    result = pdns_mutator.axfr_retrieve(params[:id])
+    redirect_back fallback_location: zone_path(params[:id]), notice: "AXFR Retrieve: #{result.is_a?(Hash) ? result['result'] : 'OK'}"
+  rescue Powerdns::Error => e
+    redirect_back fallback_location: zone_path(params[:id]), alert: e.message
+  end
+
+  def rectify
+    result = pdns_mutator.rectify_zone(params[:id])
+    redirect_back fallback_location: zone_path(params[:id]), notice: "Rectify: #{result.is_a?(Hash) ? result['result'] : 'OK'}"
+  rescue Powerdns::Error => e
+    redirect_back fallback_location: zone_path(params[:id]), alert: e.message
+  end
+
+  def template_preview
+    @zone = pdns_client.get_zone(params[:id])
+    @template = RecordTemplate.includes(:record_template_items).find(params[:record_template_id])
+    @diff = Powerdns::TemplateDiff.new(zone: @zone, template: @template)
+    render partial: "zones/template_diff_preview", locals: { zone: @zone, template: @template, diff: @diff }
+  rescue ActiveRecord::RecordNotFound
+    render html: "<p class='text-sm text-rose-600'>Template not found.</p>".html_safe
+  rescue Powerdns::Error => e
+    render html: "<p class='text-sm text-rose-600'>#{ERB::Util.html_escape(e.message)}</p>".html_safe
+  end
+
+  def apply_template
+    template = RecordTemplate.includes(:record_template_items).find(params[:record_template_id])
+    pdns_mutator.apply_template(params[:id], template)
+    redirect_to zone_path(params[:id]), notice: "Template '#{template.name}' applied to #{params[:id]}."
+  rescue ActiveRecord::RecordNotFound
+    redirect_to zone_path(params[:id], tab: "template"), alert: "Please select a valid template."
+  rescue Powerdns::Error => e
+    redirect_to zone_path(params[:id], tab: "template"), alert: e.message
+  end
+end

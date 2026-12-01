@@ -1,0 +1,6 @@
+<% content_for :title, "Edit #{@template.name}" %>
+
+<h1 class="text-2xl font-bold tracking-tight text-slate-900 mb-6">Edit <%= @template.name %></h1>
+<div class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+  <%= render "form", template: @template %>
+</div>

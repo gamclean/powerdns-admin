@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html class="h-full bg-slate-50">
+  <head>
+    <title><%= content_for(:title) ? "#{content_for(:title)} — PowerDNS Admin" : "PowerDNS Admin" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="application-name" content="PowerDNS Admin">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+
+    <%= yield :head %>
+
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags %>
+  </head>
+
+  <body class="h-full text-slate-900 antialiased">
+    <% if authenticated? %>
+      <div class="min-h-full flex">
+        <!-- Sidebar -->
+        <aside class="w-64 shrink-0 bg-slate-900 text-slate-100 flex flex-col border-r border-slate-800">
+          <div class="px-5 py-5 border-b border-slate-800">
+            <%= link_to root_path, class: "flex items-center gap-2.5" do %>
+              <div class="h-8 w-8 rounded-lg bg-indigo-500 flex items-center justify-center font-bold text-white shadow-sm">
+                DNS
+              </div>
+              <div>
+                <div class="text-sm font-semibold tracking-tight text-white">PowerDNS Admin</div>
+                <div class="text-[11px] text-slate-400">Authoritative Control</div>
+              </div>
+            <% end %>
+          </div>
+
+          <!-- Active Server Switcher -->
+          <div class="px-4 py-3 border-b border-slate-800">
+            <label class="block text-[11px] uppercase tracking-wider font-semibold text-slate-400 mb-1.5">Active Server</label>
+            <% if available_servers.any? %>
+              <%= form_with url: active_server_path, method: :post, local: true do |f| %>
+                <%= f.select :pdns_server_id,
+                    options_from_collection_for_select(available_servers, :id, :name, active_server&.id),
+                    {},
+                    onchange: "this.form.requestSubmit()",
+                    class: "w-full rounded-md bg-slate-800 border border-slate-700 px-2.5 py-1.5 text-xs text-slate-100 focus:border-indigo-400 focus:outline-none" %>
+              <% end %>
+              <% if active_server %>
+                <div class="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-400 truncate">
+                  <span class="h-2 w-2 rounded-full <%= active_server.healthy? ? 'bg-emerald-400' : 'bg-slate-500' %>"></span>
+                  <span class="truncate"><%= active_server.base_url %></span>
+                </div>
+              <% end %>
+            <% else %>
+              <div class="text-xs text-amber-300">
+                No servers configured.
+                <% if current_user.admin? %>
+                  <%= link_to "Add one", new_settings_server_path, class: "underline hover:text-white" %>
+                <% end %>
+              </div>
+            <% end %>
+          </div>
+
+          <!-- Navigation -->
+          <nav class="flex-1 px-3 py-4 space-y-1">
+            <%= link_to root_path, class: nav_link_class(controller_name == "dashboard") do %>
+              <span>Dashboard</span>
+            <% end %>
+            <%= link_to zones_path, class: nav_link_class(controller_name.in?(%w[zones zone_rrsets])) do %>
+              <span>Zones</span>
+            <% end %>
+            <%= link_to templates_path, class: nav_link_class(controller_name == "record_templates") do %>
+              <span>Record Templates</span>
+            <% end %>
+            <%= link_to audit_logs_path, class: nav_link_class(controller_name == "audit_logs") do %>
+              <span>Audit Logs</span>
+            <% end %>
+
+            <div class="pt-4 mt-4 border-t border-slate-800">
+              <div class="px-3 mb-2 text-[11px] uppercase tracking-wider font-semibold text-slate-500">Settings</div>
+              <%= link_to settings_diagnostics_path, class: nav_link_class(controller_path == "settings/diagnostics") do %>
+                <span>Diagnostics &amp; Cache</span>
+              <% end %>
+              <% if current_user.admin? %>
+                <%= link_to settings_servers_path, class: nav_link_class(controller_path == "settings/pdns_servers") do %>
+                  <span>PowerDNS Servers</span>
+                <% end %>
+                <%= link_to settings_app_path, class: nav_link_class(controller_path == "settings/app_settings") do %>
+                  <span>App Settings</span>
+                <% end %>
+                <%= link_to settings_users_path, class: nav_link_class(controller_path == "settings/users") do %>
+                  <span>Users &amp; Roles</span>
+                <% end %>
+              <% end %>
+            </div>
+          </nav>
+
+          <!-- User Footer -->
+          <div class="px-4 py-3 border-t border-slate-800 bg-slate-950/40">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-white truncate"><%= current_user.name %></div>
+                <div class="text-[11px] text-slate-400 truncate"><%= current_user.email_address %></div>
+              </div>
+              <span class="shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                <%= current_user.role %>
+              </span>
+            </div>
+            <div class="mt-2.5">
+              <%= button_to "Sign out", session_path, method: :delete,
+                  class: "w-full rounded-md bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition cursor-pointer" %>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col min-w-0">
+          <main class="flex-1 px-6 py-6 max-w-7xl w-full mx-auto">
+            <div id="flash-messages">
+              <%= render "shared/flash" %>
+            </div>
+            <%= yield %>
+          </main>
+        </div>
+      </div>
+    <% else %>
+      <div class="min-h-full flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 bg-slate-900">
+        <%= yield %>
+      </div>
+    <% end %>
+  </body>
+</html>

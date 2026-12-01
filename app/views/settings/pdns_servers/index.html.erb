@@ -1,0 +1,64 @@
+<% content_for :title, "PowerDNS Servers" %>
+
+<div class="flex items-center justify-between mb-6">
+  <div>
+    <h1 class="text-2xl font-bold tracking-tight text-slate-900">PowerDNS Servers</h1>
+    <p class="text-sm text-slate-500">Manage PowerDNS Authoritative HTTP API connections (API keys are encrypted at rest)</p>
+  </div>
+  <%= link_to "Add Server", new_settings_server_path,
+      class: "rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-500" %>
+</div>
+
+<div class="space-y-4">
+  <% @servers.each do |server| %>
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2.5">
+            <h2 class="text-base font-semibold text-slate-900"><%= server.name %></h2>
+            <% if server.is_default? %>
+              <span class="rounded-full bg-indigo-100 text-indigo-700 px-2.5 py-0.5 text-xs font-medium">Default</span>
+            <% end %>
+            <% if server.last_health_status == "ok" %>
+              <span class="rounded-full bg-emerald-100 text-emerald-700 px-2.5 py-0.5 text-xs font-medium">Healthy</span>
+            <% elsif server.last_health_status == "error" %>
+              <span class="rounded-full bg-rose-100 text-rose-700 px-2.5 py-0.5 text-xs font-medium">Error</span>
+            <% else %>
+              <span class="rounded-full bg-slate-100 text-slate-600 px-2.5 py-0.5 text-xs font-medium">Untested</span>
+            <% end %>
+          </div>
+          <div class="mt-1 text-sm text-slate-600 font-mono">
+            <%= server.base_url %>/api/v1/servers/<%= server.server_id %>
+          </div>
+          <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
+            <span>SOA-EDIT-API: <strong class="text-slate-700"><%= server.default_soa_edit_api %></strong></span>
+            <span>Default NS: <strong class="text-slate-700 font-mono"><%= server.default_nameservers_list.presence&.join(", ") || "None" %></strong></span>
+            <% if server.last_health_check_at %>
+              <span>Last check: <%= time_ago_in_words(server.last_health_check_at) %> ago</span>
+            <% end %>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <%= button_to "Test Connection", test_connection_settings_server_path(server), method: :post,
+              class: "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer" %>
+          <% unless server.is_default? %>
+            <%= button_to "Set Default", set_default_settings_server_path(server), method: :post,
+                class: "rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 cursor-pointer" %>
+          <% end %>
+          <%= link_to "Edit", edit_settings_server_path(server),
+              class: "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50" %>
+          <%= button_to "Delete", settings_server_path(server), method: :delete,
+              data: { turbo_confirm: "Delete server '#{server.name}'? This does not affect PowerDNS itself." },
+              class: "rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer" %>
+        </div>
+      </div>
+    </div>
+  <% end %>
+
+  <% if @servers.empty? %>
+    <div class="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+      No PowerDNS servers configured yet. Click <strong>Add Server</strong> to connect your first server.
+    </div>
+  <% end %>
+</div>

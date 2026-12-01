@@ -1,0 +1,104 @@
+<%= turbo_frame_tag "rrset_editor" do %>
+  <div class="rounded-xl border border-indigo-200 bg-white p-5 shadow-sm" data-controller="nested-form">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-base font-semibold text-slate-900">
+        <%= mode == :edit ? "Edit RRset" : "Add New RRset" %>
+      </h2>
+      <%= link_to "Close", zone_path(zone_id), data: { turbo_frame: "_top" }, class: "text-xs text-slate-500 hover:text-slate-700" %>
+    </div>
+
+    <% if defined?(error_message) && error_message.present? %>
+      <div class="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+        <%= error_message %>
+      </div>
+    <% end %>
+
+    <% form_url = mode == :edit ? zone_rrset_path(zone_id, "rrset") : zone_rrsets_path(zone_id) %>
+    <% form_method = mode == :edit ? :patch : :post %>
+
+    <%= form_with url: form_url, method: form_method, data: { turbo_frame: "_top" }, class: "space-y-4" do |f| %>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <%= f.label :name, "Record Name (@ or relative or FQDN)", class: "block text-xs font-medium text-slate-700" %>
+          <% display_name = rrset["name"].present? ? relative_record_name(rrset["name"], zone["name"]) : "" %>
+          <%= f.text_field :name, value: display_name, required: true, readonly: (mode == :edit),
+              placeholder: "@ or www",
+              class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none read-only:bg-slate-100" %>
+        </div>
+
+        <div>
+          <%= f.label :type, "Record Type", class: "block text-xs font-medium text-slate-700" %>
+          <% if mode == :edit %>
+            <%= f.text_field :type, value: rrset["type"], readonly: true,
+                class: "mt-1 block w-full rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-sm font-mono" %>
+          <% else %>
+            <%= f.select :type, options_for_select(allowed_record_types, rrset["type"]), {},
+                class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none" %>
+          <% end %>
+        </div>
+
+        <div>
+          <%= f.label :ttl, "TTL (seconds)", class: "block text-xs font-medium text-slate-700" %>
+          <%= f.number_field :ttl, value: rrset["ttl"] || AppSetting.default_ttl, min: 1, required: true,
+              class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none" %>
+        </div>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="block text-xs font-medium text-slate-700">Record Values</label>
+          <button type="button" data-action="nested-form#add"
+                  class="text-xs font-medium text-indigo-600 hover:text-indigo-500 cursor-pointer">+ Add Value</button>
+        </div>
+
+        <div data-nested-form-target="container" class="space-y-2">
+          <% Array(rrset["records"]).each_with_index do |rec, idx| %>
+            <div data-nested-form-row class="flex items-center gap-3">
+              <input type="text" name="records[<%= idx %>][content]" value="<%= rec['content'] %>" required
+                     placeholder="e.g. 192.0.2.10 or 10 mail.example.com."
+                     class="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none">
+              <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 whitespace-nowrap">
+                <input type="hidden" name="records[<%= idx %>][disabled]" value="false">
+                <input type="checkbox" name="records[<%= idx %>][disabled]" value="true" <%= "checked" if rec["disabled"] %>
+                       class="h-4 w-4 rounded border-slate-300 text-indigo-600">
+                Disabled
+              </label>
+              <button type="button" data-action="nested-form#remove"
+                      class="rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 cursor-pointer">Remove</button>
+            </div>
+          <% end %>
+        </div>
+
+        <template data-nested-form-target="template">
+          <div data-nested-form-row class="flex items-center gap-3">
+            <input type="text" name="records[NEW_RECORD][content]" value="" required
+                   placeholder="e.g. 192.0.2.10"
+                   class="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none">
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 whitespace-nowrap">
+              <input type="hidden" name="records[NEW_RECORD][disabled]" value="false">
+              <input type="checkbox" name="records[NEW_RECORD][disabled]" value="true"
+                     class="h-4 w-4 rounded border-slate-300 text-indigo-600">
+              Disabled
+            </label>
+            <button type="button" data-action="nested-form#remove"
+                    class="rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 cursor-pointer">Remove</button>
+          </div>
+        </template>
+      </div>
+
+      <div>
+        <%= f.label :comment, "Comment (optional)", class: "block text-xs font-medium text-slate-700" %>
+        <%= f.text_field :comment, value: Array(rrset["comments"]).first&.dig("content"),
+            placeholder: "Reason for change or note...",
+            class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm shadow-xs focus:border-indigo-500 focus:outline-none" %>
+      </div>
+
+      <div class="flex items-center justify-end gap-3 pt-2">
+        <%= link_to "Cancel", zone_path(zone_id), data: { turbo_frame: "_top" },
+            class: "rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50" %>
+        <%= f.submit mode == :edit ? "Update RRset" : "Create RRset",
+            class: "rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-500 cursor-pointer" %>
+      </div>
+    <% end %>
+  </div>
+<% end %>

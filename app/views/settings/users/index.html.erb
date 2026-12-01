@@ -1,0 +1,56 @@
+<% content_for :title, "Users & Roles" %>
+
+<div class="flex items-center justify-between mb-6">
+  <div>
+    <h1 class="text-2xl font-bold tracking-tight text-slate-900">Users &amp; Roles</h1>
+    <p class="text-sm text-slate-500">Manage access control (Viewer = read-only, Operator = zones &amp; templates, Admin = full access)</p>
+  </div>
+  <%= link_to "Add User", new_settings_user_path,
+      class: "rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-500" %>
+</div>
+
+<div class="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+  <table class="min-w-full divide-y divide-slate-200 text-sm">
+    <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+      <tr>
+        <th class="px-5 py-3">Name</th>
+        <th class="px-5 py-3">Email</th>
+        <th class="px-5 py-3">Role</th>
+        <th class="px-5 py-3">Status</th>
+        <th class="px-5 py-3 text-right">Actions</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      <% @users.each do |user| %>
+        <tr class="hover:bg-slate-50/70">
+          <td class="px-5 py-3.5 font-medium text-slate-900"><%= user.name %></td>
+          <td class="px-5 py-3.5 text-slate-600"><%= user.email_address %></td>
+          <td class="px-5 py-3.5">
+            <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize
+              <%= user.admin? ? 'bg-indigo-100 text-indigo-700' : (user.operator? ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700') %>">
+              <%= user.role %>
+            </span>
+          </td>
+          <td class="px-5 py-3.5">
+            <% if user.active? %>
+              <span class="inline-flex rounded-full bg-emerald-100 text-emerald-700 px-2.5 py-0.5 text-xs font-medium">Active</span>
+            <% else %>
+              <span class="inline-flex rounded-full bg-rose-100 text-rose-700 px-2.5 py-0.5 text-xs font-medium">Inactive</span>
+            <% end %>
+          </td>
+          <td class="px-5 py-3.5 text-right whitespace-nowrap">
+            <div class="inline-flex items-center gap-2">
+              <%= link_to "Edit", edit_settings_user_path(user),
+                  class: "rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50" %>
+              <% unless user == current_user %>
+                <%= button_to "Delete", settings_user_path(user), method: :delete,
+                    data: { turbo_confirm: "Delete user '#{user.email_address}'?" },
+                    class: "rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer" %>
+              <% end %>
+            </div>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>

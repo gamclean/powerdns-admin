@@ -1,0 +1,65 @@
+<%= form_with model: server, url: server.persisted? ? settings_server_path(server) : settings_servers_path, class: "space-y-5" do |f| %>
+  <% if server.errors.any? %>
+    <div class="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+      <ul class="list-disc pl-5 space-y-1">
+        <% server.errors.full_messages.each do |msg| %>
+          <li><%= msg %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+    <div>
+      <%= f.label :name, class: "block text-sm font-medium text-slate-700" %>
+      <%= f.text_field :name, required: true, placeholder: "Primary Authoritative",
+          class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-indigo-500 focus:outline-none" %>
+    </div>
+
+    <div>
+      <%= f.label :server_id, "PowerDNS Server ID", class: "block text-sm font-medium text-slate-700" %>
+      <%= f.text_field :server_id, required: true, placeholder: "localhost",
+          class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none" %>
+      <p class="mt-1 text-xs text-slate-500">Almost always <code>localhost</code> for PowerDNS Authoritative Server, even on remote hosts.</p>
+    </div>
+  </div>
+
+  <div>
+    <%= f.label :base_url, "API Base URL", class: "block text-sm font-medium text-slate-700" %>
+    <%= f.url_field :base_url, required: true, placeholder: "http://127.0.0.1:8081",
+        class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none" %>
+    <p class="mt-1 text-xs text-slate-500">Base URL without trailing slash or <code>/api/v1</code>.</p>
+  </div>
+
+  <div>
+    <%= f.label :api_key, "X-API-Key", class: "block text-sm font-medium text-slate-700" %>
+    <%= f.password_field :api_key, value: "", required: server.new_record?, autocomplete: "new-password",
+        placeholder: server.persisted? ? "Leave blank to keep existing API key" : "Enter PowerDNS API key",
+        class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none" %>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+    <div>
+      <%= f.label :default_soa_edit_api, "Default SOA-EDIT-API", class: "block text-sm font-medium text-slate-700" %>
+      <%= f.select :default_soa_edit_api, PdnsServer::SOA_EDIT_API_OPTIONS, {},
+          class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-indigo-500 focus:outline-none" %>
+    </div>
+
+    <div class="flex items-center pt-6">
+      <%= f.check_box :is_default, class: "h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" %>
+      <%= f.label :is_default, "Set as default server", class: "ml-2 text-sm text-slate-700" %>
+    </div>
+  </div>
+
+  <div>
+    <%= f.label :default_nameservers_text, "Default Nameservers (one per line)", class: "block text-sm font-medium text-slate-700" %>
+    <%= f.text_area :default_nameservers_text, rows: 3, placeholder: "ns1.example.com.\nns2.example.com.",
+        class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none" %>
+  </div>
+
+  <div class="flex items-center justify-end gap-3 pt-2">
+    <%= link_to "Cancel", settings_servers_path, class: "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50" %>
+    <%= f.submit server.persisted? ? "Save Changes" : "Add Server",
+        class: "rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-500 cursor-pointer" %>
+  </div>
+<% end %>

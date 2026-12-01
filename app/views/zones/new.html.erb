@@ -1,0 +1,59 @@
+<% content_for :title, "Create Zone" %>
+
+<div class="max-w-2xl">
+  <div class="mb-6">
+    <h1 class="text-2xl font-bold tracking-tight text-slate-900">Create Zone</h1>
+    <p class="text-sm text-slate-500">Provision a new DNS zone on <strong><%= active_server.name %></strong></p>
+  </div>
+
+  <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+    <%= form_with url: zones_path, method: :post, class: "space-y-5" do |f| %>
+      <div>
+        <%= f.label :name, "Domain Name", class: "block text-sm font-medium text-slate-700" %>
+        <%= f.text_field :name, value: @zone_form[:name], required: true, placeholder: "example.com",
+            class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none" %>
+        <p class="mt-1 text-xs text-slate-500">Trailing dot (<code>.</code>) is appended automatically.</p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <div>
+          <%= f.label :kind, "Zone Kind", class: "block text-sm font-medium text-slate-700" %>
+          <%= f.select :kind, options_for_select(ZonesController::ZONE_KINDS, @zone_form[:kind]), {},
+              class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-indigo-500 focus:outline-none" %>
+        </div>
+
+        <div>
+          <%= f.label :soa_edit_api, "SOA-EDIT-API", class: "block text-sm font-medium text-slate-700" %>
+          <%= f.select :soa_edit_api, options_for_select(PdnsServer::SOA_EDIT_API_OPTIONS, @zone_form[:soa_edit_api]), {},
+              class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-indigo-500 focus:outline-none" %>
+        </div>
+      </div>
+
+      <div>
+        <%= f.label :nameservers, "Nameservers (one per line — for Native / Master zones)", class: "block text-sm font-medium text-slate-700" %>
+        <%= f.text_area :nameservers, value: @zone_form[:nameservers], rows: 3, placeholder: "ns1.example.com.\nns2.example.com.",
+            class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none" %>
+      </div>
+
+      <div>
+        <%= f.label :masters, "Masters / Primaries (IPs, one per line — for Slave zones)", class: "block text-sm font-medium text-slate-700" %>
+        <%= f.text_area :masters, value: @zone_form[:masters], rows: 2, placeholder: "198.51.100.10",
+            class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono shadow-xs focus:border-indigo-500 focus:outline-none" %>
+      </div>
+
+      <div>
+        <%= f.label :record_template_id, "Apply Record Template (optional)", class: "block text-sm font-medium text-slate-700" %>
+        <%= f.select :record_template_id,
+            options_from_collection_for_select(@templates, :id, :name, @zone_form[:record_template_id]),
+            { include_blank: "None — empty zone" },
+            class: "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-indigo-500 focus:outline-none" %>
+      </div>
+
+      <div class="flex items-center justify-end gap-3 pt-2">
+        <%= link_to "Cancel", zones_path, class: "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50" %>
+        <%= f.submit "Create Zone",
+            class: "rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-500 cursor-pointer" %>
+      </div>
+    <% end %>
+  </div>
+</div>

@@ -1,0 +1,115 @@
+class ZoneRrsetsController < ApplicationController
+  before_action :require_active_server!
+  before_action :require_operator!
+
+  def new
+    @zone_id = params[:zone_id]
+    @zone = pdns_client.get_zone(@zone_id)
+    @allowed_record_types = AppSetting.allowed_record_types
+    @rrset = {
+      "name" => "",
+      "type" => @allowed_record_types.first || "A",
+      "ttl" => AppSetting.default_ttl,
+      "records" => [ { "content" => "", "disabled" => false } ],
+      "comments" => []
+    }
+  end
+
+  def create
+    @zone_id = params[:zone_id]
+    rrset_payload = build_rrset_payload(changetype: "REPLACE")
+    pdns_mutator.patch_rrsets(@zone_id, [ rrset_payload ])
+
+    redirect_to zone_path(@zone_id), notice: "RRset #{rrset_payload['name']} [#{rrset_payload['type']}] saved."
+  rescue Powerdns::Error => e
+    @zone = safe_fetch_zone(@zone_id)
+    @allowed_record_types = AppSetting.allowed_record_types
+    @rrset = rrset_payload || {}
+    @error_message = e.message
+    render :new, status: :unprocessable_entity
+  end
+
+  def edit
+    @zone_id = params[:zone_id]
+    @zone = pdns_client.get_zone(@zone_id)
+    @allowed_record_types = AppSetting.allowed_record_types
+    name = params[:name]
+    type = params[:type].to_s.upcase
+    @rrset = Array(@zone["rrsets"]).find { |r| r["name"] == name && r["type"] == type }
+
+    if @rrset.nil?
+      redirect_to zone_path(@zone_id), alert: "RRset not found."
+    end
+  end
+
+  def update
+    @zone_id = params[:zone_id]
+    rrset_payload = build_rrset_payload(changetype: "REPLACE")
+    pdns_mutator.patch_rrsets(@zone_id, [ rrset_payload ])
+
+    redirect_to zone_path(@zone_id), notice: "RRset #{rrset_payload['name']} [#{rrset_payload['type']}] updated."
+  rescue Powerdns::Error => e
+    @zone = safe_fetch_zone(@zone_id)
+    @allowed_record_types = AppSetting.allowed_record_types
+    @rrset = rrset_payload || {}
+    @error_message = e.message
+    render :edit, status: :unprocessable_entity
+  end
+
+  def destroy
+    @zone_id = params[:zone_id]
+    name = params[:name]
+    type = params[:type].to_s.upcase
+
+    pdns_mutator.patch_rrsets(@zone_id, [
+      { "name" => name, "type" => type, "changetype" => "DELETE" }
+    ])
+
+    redirect_to zone_path(@zone_id), notice: "RRset #{name} [#{type}] deleted."
+  rescue Powerdns::Error => e
+    redirect_to zone_path(@zone_id), alert: e.message
+  end
+
+  private
+
+  def safe_fetch_zone(zone_id)
+    pdns_client.get_zone(zone_id)
+  rescue Powerdns::Error
+    { "id" => zone_id, "name" => zone_id }
+  end
+
+  def build_rrset_payload(changetype:)
+    records_param = params[:records]
+    record_entries = if records_param.respond_to?(:values)
+      records_param.values
+    else
+      Array(records_param)
+    end
+
+    raw_records = record_entries.map do |rec|
+      content = rec[:content].to_s.strip
+      next if content.blank?
+      {
+        "content" => content,
+        "disabled" => ActiveModel::Type::Boolean.new.cast(rec[:disabled]) || false
+      }
+    end.compact
+
+    comments = []
+    if params[:comment].present?
+      comments << {
+        "content" => params[:comment].to_s.strip,
+        "account" => current_user.email_address
+      }
+    end
+
+    {
+      "name" => params[:name].to_s.strip,
+      "type" => params[:type].to_s.strip.upcase,
+      "ttl" => params[:ttl].to_i,
+      "changetype" => changetype,
+      "records" => raw_records,
+      "comments" => comments
+    }
+  end
+end

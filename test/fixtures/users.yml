@@ -1,0 +1,20 @@
+one:
+  name: Admin User
+  email_address: one@example.com
+  password_digest: <%= BCrypt::Password.create('password') %>
+  role: 2
+  active: true
+
+two:
+  name: Operator User
+  email_address: two@example.com
+  password_digest: <%= BCrypt::Password.create('password') %>
+  role: 1
+  active: true
+
+viewer:
+  name: Viewer User
+  email_address: viewer@example.com
+  password_digest: <%= BCrypt::Password.create('password') %>
+  role: 0
+  active: true
