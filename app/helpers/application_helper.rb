@@ -60,4 +60,29 @@ module ApplicationHelper
   rescue StandardError
     data.to_s
   end
+
+  def donut_chart_segments(slices, radius: 40)
+    circumference = 2.0 * Math::PI * radius
+    total = slices.sum { |s| s[:value].to_f }
+    return [] if total <= 0
+
+    offset = 0.0
+    slices.filter_map do |slice|
+      val = slice[:value].to_f
+      next if val <= 0
+
+      fraction = val / total
+      dash = fraction * circumference
+      seg = {
+        label: slice[:label],
+        value: slice[:value].to_i,
+        percent: (fraction * 100.0).round(1),
+        color: slice[:color],
+        dasharray: format("%.2f %.2f", dash, circumference - dash),
+        dashoffset: format("%.2f", -offset)
+      }
+      offset += dash
+      seg
+    end
+  end
 end

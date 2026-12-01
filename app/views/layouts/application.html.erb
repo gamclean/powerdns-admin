@@ -59,7 +59,7 @@
           </div>
 
           <!-- Navigation -->
-          <nav class="flex-1 px-3 py-4 space-y-1">
+          <nav class="px-3 py-4 space-y-1">
             <%= link_to root_path, class: nav_link_class(controller_name == "dashboard") do %>
               <span>Dashboard</span>
             <% end %>
@@ -92,8 +92,8 @@
             </div>
           </nav>
 
-          <!-- User Footer -->
-          <div class="px-4 py-3 border-t border-slate-800 bg-slate-950/40">
+          <!-- User Account -->
+          <div class="px-4 py-3 border-y border-slate-800 bg-slate-950/40">
             <div class="flex items-center justify-between gap-2">
               <div class="min-w-0">
                 <div class="text-xs font-medium text-white truncate"><%= current_user.name %></div>

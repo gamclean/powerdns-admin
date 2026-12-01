@@ -1,8 +1,8 @@
 class DashboardController < ApplicationController
   def index
-    @recent_logs = AuditLog.includes(:user, :pdns_server).recent.limit(10)
     @zones = []
     @zone_counts = { total: 0, native: 0, master: 0, slave: 0 }
+    @dnssec_counts = { signed: 0, unsigned: 0 }
     @server_info = nil
     @stats = {}
     @connection_error = nil
@@ -19,6 +19,9 @@ class DashboardController < ApplicationController
         master: @zones.count { |z| %w[master primary].include?(z["kind"].to_s.downcase) },
         slave: @zones.count { |z| %w[slave secondary].include?(z["kind"].to_s.downcase) }
       }
+
+      signed_count = @zones.count { |z| z["dnssec"] }
+      @dnssec_counts = { signed: signed_count, unsigned: @zones.size - signed_count }
 
       raw_stats = Array(client.server_statistics)
       @stats = raw_stats.each_with_object({}) do |item, acc|

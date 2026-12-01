@@ -6,17 +6,25 @@ class ZonesController < ApplicationController
 
   def index
     @query = params[:q].to_s.strip
+    @use_regex = ActiveModel::Type::Boolean.new.cast(params[:regex]) || false
     @kind = params[:kind].to_s.strip
     @zones = []
+    @total_zones_count = 0
     @connection_error = nil
+    @regex_error = nil
+
+    regex, @regex_error = compile_search_matcher(@query, @use_regex)
 
     begin
       all_zones = Array(pdns_client.list_zones)
-      @zones = all_zones.select do |z|
-        matches_q = @query.blank? || z["name"].to_s.downcase.include?(@query.downcase)
-        matches_kind = @kind.blank? || z["kind"].to_s.casecmp(@kind).zero?
-        matches_q && matches_kind
-      end.sort_by { |z| z["name"].to_s.downcase }
+      @total_zones_count = all_zones.size
+      if @regex_error.nil?
+        @zones = all_zones.select do |z|
+          matches_q = text_matches?(z["name"], @query, regex)
+          matches_kind = @kind.blank? || z["kind"].to_s.casecmp(@kind).zero?
+          matches_q && matches_kind
+        end.sort_by { |z| z["name"].to_s.downcase }
+      end
     rescue Powerdns::Error => e
       @connection_error = e.message
     end
@@ -26,18 +34,30 @@ class ZonesController < ApplicationController
     @zone = pdns_client.get_zone(params[:id])
     @type_filter = params[:type].to_s.upcase
     @search_filter = params[:q].to_s.strip
+    @use_regex = ActiveModel::Type::Boolean.new.cast(params[:regex]) || false
     @active_tab = params[:tab].presence || "records"
     @templates = RecordTemplate.ordered
     @allowed_record_types = AppSetting.allowed_record_types
     @pending_ptr_creations = Array(session[:pending_ptr_creations])
+    @regex_error = nil
 
-    @rrsets = Array(@zone["rrsets"]).select do |rrset|
-      matches_type = @type_filter.blank? || rrset["type"].to_s.upcase == @type_filter
-      matches_q = @search_filter.blank? ||
-                  rrset["name"].to_s.downcase.include?(@search_filter.downcase) ||
-                  Array(rrset["records"]).any? { |r| r["content"].to_s.downcase.include?(@search_filter.downcase) }
-      matches_type && matches_q
-    end.sort_by { |r| [ r["name"] == @zone["name"] ? 0 : 1, r["name"].to_s, r["type"].to_s ] }
+    regex, @regex_error = compile_search_matcher(@search_filter, @use_regex)
+    all_rrsets = Array(@zone["rrsets"])
+    @total_rrsets_count = all_rrsets.size
+
+    @rrsets = if @regex_error.present?
+      []
+    else
+      all_rrsets.select do |rrset|
+        matches_type = @type_filter.blank? || rrset["type"].to_s.upcase == @type_filter
+        relative = Powerdns::RecordNormalizer.relative_name(rrset["name"], @zone["name"])
+        matches_q = @search_filter.blank? ||
+                    text_matches?(rrset["name"], @search_filter, regex) ||
+                    text_matches?(relative, @search_filter, regex) ||
+                    Array(rrset["records"]).any? { |r| text_matches?(r["content"], @search_filter, regex) }
+        matches_type && matches_q
+      end.sort_by { |r| [ r["name"] == @zone["name"] ? 0 : 1, r["name"].to_s, r["type"].to_s ] }
+    end
   rescue Powerdns::NotFoundError
     redirect_to zones_path, alert: "Zone '#{params[:id]}' was not found."
   rescue Powerdns::Error => e
@@ -201,5 +221,27 @@ class ZonesController < ApplicationController
       session.delete(:pending_ptr_creations)
     end
     redirect_to zone_path(params[:id])
+  end
+
+  private
+
+  def compile_search_matcher(query, use_regex)
+    return [ nil, nil ] if query.blank? || !use_regex
+
+    [ Regexp.new(query, Regexp::IGNORECASE, timeout: 0.2), nil ]
+  rescue RegexpError => e
+    [ nil, "Invalid regular expression: #{e.message}" ]
+  end
+
+  def text_matches?(text, query, regex)
+    return true if query.blank?
+
+    if regex
+      regex.match?(text.to_s)
+    else
+      text.to_s.downcase.include?(query.downcase)
+    end
+  rescue Regexp::TimeoutError
+    false
   end
 end

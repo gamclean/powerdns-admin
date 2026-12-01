@@ -157,4 +157,50 @@ class AuthorizationAndFlowsTest < ActionDispatch::IntegrationTest
     assert_redirected_to zones_path
     assert_includes flash[:notice], "deleted"
   end
+
+  test "zones index and zone detail support regex search and handle invalid regex gracefully" do
+    sign_in_as(@viewer)
+
+    stub_request(:get, "#{@base}/zones").to_return(status: 200, body: [
+      { id: "example.com.", name: "example.com.", kind: "Master", serial: 1 },
+      { id: "corp.internal.", name: "corp.internal.", kind: "Native", serial: 2 },
+      { id: "2.0.192.in-addr.arpa.", name: "2.0.192.in-addr.arpa.", kind: "Native", serial: 3 }
+    ].to_json)
+
+    get zones_path, params: { q: '\.arpa\.$', regex: "1" }
+    assert_response :success
+    assert_includes response.body, "2.0.192.in-addr.arpa."
+    assert_not_includes response.body, "corp.internal."
+
+    get zones_path, params: { q: "[invalid", regex: "1" }
+    assert_response :success
+    assert_includes response.body, "Invalid regular expression"
+
+    stub_request(:get, "#{@base}/zones/example.com.").to_return(status: 200, body: {
+      id: "example.com.",
+      name: "example.com.",
+      kind: "Master",
+      serial: 1,
+      rrsets: [
+        { name: "www.example.com.", type: "A", ttl: 300, records: [ { content: "192.0.2.10", disabled: false } ] },
+        { name: "mail.example.com.", type: "A", ttl: 300, records: [ { content: "192.0.2.20", disabled: false } ] },
+        { name: "api.example.com.", type: "A", ttl: 300, records: [ { content: "198.51.100.5", disabled: false } ] }
+      ]
+    }.to_json)
+
+    get zone_path("example.com."), params: { q: "^(www|mail)$", regex: "1" }
+    assert_response :success
+    assert_includes response.body, "192.0.2.10"
+    assert_includes response.body, "192.0.2.20"
+    assert_not_includes response.body, "198.51.100.5"
+
+    get zone_path("example.com."), params: { q: "^198\\.51\\.100\\.", regex: "1" }
+    assert_response :success
+    assert_includes response.body, "198.51.100.5"
+    assert_not_includes response.body, "192.0.2.10"
+
+    get zone_path("example.com."), params: { q: "(unclosed", regex: "1" }
+    assert_response :success
+    assert_includes response.body, "Invalid regular expression"
+  end
 end
