@@ -15,6 +15,22 @@ Built with **Ruby on Rails 8**, **SQLite (WAL mode)**, **Hotwire (Turbo + Stimul
 
 ---
 
+## Screenshots
+
+### Dashboard
+![Dashboard](docs/screenshots/dashboard.png)
+
+### Zones Management
+![Zones Management](docs/screenshots/zones.png)
+
+### Zone Detail & RRset Editor
+![Zone Detail and RRset Editor](docs/screenshots/zone-records.png)
+
+### Audit Logs (Expandable JSON Diff)
+![Audit Logs](docs/screenshots/audit-logs.png)
+
+---
+
 ## Prerequisites
 
 - **Ruby** 3.3+ (tested with Ruby 4.0) & **Bundler**
