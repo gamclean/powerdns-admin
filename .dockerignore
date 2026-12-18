@@ -53,3 +53,4 @@
 # Ignore Docker-related files
 /.dockerignore
 /Dockerfile*
+/build-container.sh

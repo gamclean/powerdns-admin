@@ -67,9 +67,13 @@ class ZoneRrsetsController < ApplicationController
     name = params[:name]
     type = params[:type].to_s.upcase
 
+    existing_rrset = fetch_existing_rrset(@zone_id, name, type) if %w[A AAAA].include?(type)
+
     pdns_mutator.patch_rrsets(@zone_id, [
       { "name" => name, "type" => type, "changetype" => "DELETE" }
     ])
+
+    handle_ptr_deletion_prompt!(existing_rrset) if existing_rrset
 
     redirect_to zone_path(@zone_id), notice: "RRset #{name} [#{type}] deleted."
   rescue Powerdns::Error => e
@@ -77,6 +81,27 @@ class ZoneRrsetsController < ApplicationController
   end
 
   private
+
+  def fetch_existing_rrset(zone_id, name, type)
+    zone = safe_fetch_zone(zone_id)
+    normalized_name = Powerdns::RecordNormalizer.normalize_record_name(name, zone["name"] || zone_id)
+    Array(zone["rrsets"]).find do |r|
+      r["type"].to_s.upcase == type &&
+        Powerdns::RecordNormalizer.normalize_zone_name(r["name"]) == normalized_name
+    end
+  end
+
+  def handle_ptr_deletion_prompt!(existing_rrset)
+    forward_fqdn = Powerdns::RecordNormalizer.normalize_record_name(existing_rrset["name"], @zone_id)
+    matches = Powerdns::PtrSync.new(mutator: pdns_mutator).find_existing_ptrs(
+      forward_fqdn: forward_fqdn,
+      record_type: existing_rrset["type"],
+      records: existing_rrset["records"]
+    )
+    session[:pending_ptr_deletions] = matches if matches.any?
+  rescue Powerdns::Error
+    nil
+  end
 
   def handle_ptr_sync!(rrset_payload, notice_parts)
     sync_requested = params.key?(:sync_ptr) ? ActiveModel::Type::Boolean.new.cast(params[:sync_ptr]) : true

@@ -15,6 +15,8 @@ Rails.application.routes.draw do
       post :apply_template
       post :create_ptr_zone
       post :dismiss_ptr_prompt
+      post :delete_ptr_records
+      post :dismiss_ptr_delete_prompt
     end
     resources :rrsets, only: %i[new create edit update destroy], controller: "zone_rrsets"
   end

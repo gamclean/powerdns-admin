@@ -104,4 +104,129 @@ class Powerdns::PtrSyncTest < ActiveSupport::TestCase
     assert_requested create_stub
     assert_requested patch_stub
   end
+
+  test "find_existing_ptrs returns matching PTRs and skips PTRs pointing to other hostnames" do
+    stub_request(:get, "#{@base}/zones")
+      .to_return(status: 200, body: [
+        { id: "example.com.", name: "example.com.", kind: "Native" },
+        { id: "2.0.192.in-addr.arpa.", name: "2.0.192.in-addr.arpa.", kind: "Native" }
+      ].to_json)
+
+    stub_request(:get, "#{@base}/zones/2.0.192.in-addr.arpa.")
+      .to_return(status: 200, body: {
+        id: "2.0.192.in-addr.arpa.",
+        name: "2.0.192.in-addr.arpa.",
+        rrsets: [
+          {
+            name: "10.2.0.192.in-addr.arpa.",
+            type: "PTR",
+            ttl: 3600,
+            records: [ { content: "web.example.com.", disabled: false } ]
+          },
+          {
+            name: "20.2.0.192.in-addr.arpa.",
+            type: "PTR",
+            ttl: 3600,
+            records: [ { content: "other.example.com.", disabled: false } ]
+          }
+        ]
+      }.to_json)
+
+    matches = @sync.find_existing_ptrs(
+      forward_fqdn: "web.example.com.",
+      record_type: "A",
+      records: [
+        { "content" => "192.0.2.10", "disabled" => false },
+        { "content" => "192.0.2.20", "disabled" => false },
+        { "content" => "192.0.2.30", "disabled" => false }
+      ]
+    )
+
+    assert_equal 1, matches.size
+    assert_equal "2.0.192.in-addr.arpa.", matches.first["reverse_zone"]
+    assert_equal 1, matches.first["ptrs"].size
+    assert_equal "10.2.0.192.in-addr.arpa.", matches.first["ptrs"].first["ptr_name"]
+    assert_equal "web.example.com.", matches.first["ptrs"].first["target"]
+    assert_equal "192.0.2.10", matches.first["ptrs"].first["ip"]
+  end
+
+  test "delete_ptrs deletes the PTR RRset when no other targets remain" do
+    stub_request(:get, "#{@base}/zones/2.0.192.in-addr.arpa.")
+      .to_return(status: 200, body: {
+        id: "2.0.192.in-addr.arpa.",
+        name: "2.0.192.in-addr.arpa.",
+        rrsets: [
+          {
+            name: "10.2.0.192.in-addr.arpa.",
+            type: "PTR",
+            ttl: 3600,
+            records: [ { content: "web.example.com.", disabled: false } ]
+          }
+        ]
+      }.to_json)
+
+    delete_stub = stub_request(:patch, "#{@base}/zones/2.0.192.in-addr.arpa.")
+      .with(body: hash_including(
+        "rrsets" => [
+          hash_including(
+            "name" => "10.2.0.192.in-addr.arpa.",
+            "type" => "PTR",
+            "changetype" => "DELETE"
+          )
+        ]
+      ))
+      .to_return(status: 204, body: "")
+
+    deleted = nil
+    assert_difference -> { AuditLog.count }, 1 do
+      deleted = @sync.delete_ptrs(
+        reverse_zone: "2.0.192.in-addr.arpa.",
+        ptrs: [ { "ptr_name" => "10.2.0.192.in-addr.arpa.", "target" => "web.example.com." } ]
+      )
+    end
+
+    assert_equal 1, deleted
+    assert_requested delete_stub
+  end
+
+  test "delete_ptrs preserves other PTR targets when an IP has multiple PTR records" do
+    stub_request(:get, "#{@base}/zones/2.0.192.in-addr.arpa.")
+      .to_return(status: 200, body: {
+        id: "2.0.192.in-addr.arpa.",
+        name: "2.0.192.in-addr.arpa.",
+        rrsets: [
+          {
+            name: "10.2.0.192.in-addr.arpa.",
+            type: "PTR",
+            ttl: 3600,
+            records: [
+              { content: "web.example.com.", disabled: false },
+              { content: "mail.example.com.", disabled: false }
+            ]
+          }
+        ]
+      }.to_json)
+
+    replace_stub = stub_request(:patch, "#{@base}/zones/2.0.192.in-addr.arpa.")
+      .with(body: hash_including(
+        "rrsets" => [
+          hash_including(
+            "name" => "10.2.0.192.in-addr.arpa.",
+            "type" => "PTR",
+            "ttl" => 3600,
+            "changetype" => "REPLACE",
+            "records" => [ { "content" => "mail.example.com.", "disabled" => false } ]
+          )
+        ]
+      ))
+      .to_return(status: 204, body: "")
+
+    deleted = @sync.delete_ptrs(
+      reverse_zone: "2.0.192.in-addr.arpa.",
+      ptrs: [ { "ptr_name" => "10.2.0.192.in-addr.arpa.", "target" => "web.example.com." } ]
+    )
+
+    assert_equal 1, deleted
+    assert_requested replace_stub
+  end
 end

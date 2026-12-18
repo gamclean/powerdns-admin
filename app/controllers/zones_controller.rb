@@ -35,10 +35,15 @@ class ZonesController < ApplicationController
     @type_filter = params[:type].to_s.upcase
     @search_filter = params[:q].to_s.strip
     @use_regex = ActiveModel::Type::Boolean.new.cast(params[:regex]) || false
+    @sort_column = Powerdns::RrsetSorter.normalize_column(params[:sort])
+    @sort_direction = Powerdns::RrsetSorter.normalize_direction(params[:dir])
+    @custom_sort = @sort_column != Powerdns::RrsetSorter::DEFAULT_COLUMN ||
+                   @sort_direction != Powerdns::RrsetSorter::DEFAULT_DIRECTION
     @active_tab = params[:tab].presence || "records"
     @templates = RecordTemplate.ordered
     @allowed_record_types = AppSetting.allowed_record_types
     @pending_ptr_creations = Array(session[:pending_ptr_creations])
+    @pending_ptr_deletions = Array(session[:pending_ptr_deletions])
     @regex_error = nil
 
     regex, @regex_error = compile_search_matcher(@search_filter, @use_regex)
@@ -48,7 +53,7 @@ class ZonesController < ApplicationController
     @rrsets = if @regex_error.present?
       []
     else
-      all_rrsets.select do |rrset|
+      filtered = all_rrsets.select do |rrset|
         matches_type = @type_filter.blank? || rrset["type"].to_s.upcase == @type_filter
         relative = Powerdns::RecordNormalizer.relative_name(rrset["name"], @zone["name"])
         matches_q = @search_filter.blank? ||
@@ -56,7 +61,14 @@ class ZonesController < ApplicationController
                     text_matches?(relative, @search_filter, regex) ||
                     Array(rrset["records"]).any? { |r| text_matches?(r["content"], @search_filter, regex) }
         matches_type && matches_q
-      end.sort_by { |r| [ r["name"] == @zone["name"] ? 0 : 1, r["name"].to_s, r["type"].to_s ] }
+      end
+
+      Powerdns::RrsetSorter.call(
+        filtered,
+        zone_name: @zone["name"],
+        column: @sort_column,
+        direction: @sort_direction
+      )
     end
   rescue Powerdns::NotFoundError
     redirect_to zones_path, alert: "Zone '#{params[:id]}' was not found."
@@ -219,6 +231,45 @@ class ZonesController < ApplicationController
       session[:pending_ptr_creations] = remaining.presence
     else
       session.delete(:pending_ptr_creations)
+    end
+    redirect_to zone_path(params[:id])
+  end
+
+  def delete_ptr_records
+    pending = Array(session[:pending_ptr_deletions])
+    reverse_zone = params[:reverse_zone].to_s
+    entry = pending.find { |item| item["reverse_zone"] == reverse_zone }
+
+    if entry.nil?
+      redirect_to zone_path(params[:id]), alert: "No pending PTR deletion found for '#{reverse_zone}'."
+      return
+    end
+
+    deleted_count = Powerdns::PtrSync.new(mutator: pdns_mutator).delete_ptrs(
+      reverse_zone: entry["reverse_zone"],
+      ptrs: entry["ptrs"]
+    )
+
+    remaining = pending.reject { |item| item["reverse_zone"] == reverse_zone }
+    session[:pending_ptr_deletions] = remaining.presence
+
+    notice = if deleted_count > 0
+      "Deleted #{deleted_count} PTR #{'record'.pluralize(deleted_count)} from '#{entry['reverse_zone']}'."
+    else
+      "No matching PTR records remained in '#{entry['reverse_zone']}'."
+    end
+
+    redirect_to zone_path(params[:id]), notice: notice
+  rescue Powerdns::Error => e
+    redirect_to zone_path(params[:id]), alert: e.message
+  end
+
+  def dismiss_ptr_delete_prompt
+    if params[:reverse_zone].present?
+      remaining = Array(session[:pending_ptr_deletions]).reject { |item| item["reverse_zone"] == params[:reverse_zone] }
+      session[:pending_ptr_deletions] = remaining.presence
+    else
+      session.delete(:pending_ptr_deletions)
     end
     redirect_to zone_path(params[:id])
   end
